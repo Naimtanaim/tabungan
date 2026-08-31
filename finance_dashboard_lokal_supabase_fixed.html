@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Laporan Bulanan - Supabase</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- jsPDF & AutoTable Plugin -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #07111f;
+            --panel: rgba(15, 27, 45, .78);
+            --panel-2: rgba(20, 34, 56, .72);
+            --border: rgba(148, 163, 184, .14);
+            --muted: #8fa2ba;
+            --text: #edf5ff;
+            --primary: #7c5cff;
+            --success: #19d39a;
+            --danger: #ff5c7a;
+        }
+        * { scrollbar-width: thin; scrollbar-color: #334155 transparent; }
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background:
+                radial-gradient(circle at 10% 0%, rgba(124,92,255,.20), transparent 32%),
+                radial-gradient(circle at 90% 15%, rgba(25,211,154,.13), transparent 28%),
+                linear-gradient(145deg, #050b14 0%, #091525 55%, #07111f 100%);
+            color: var(--text);
+        }
+        .glass {
+            background: linear-gradient(145deg, rgba(20,34,56,.82), rgba(10,20,34,.72));
+            border: 1px solid var(--border);
+            box-shadow: 0 24px 70px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.035);
+            backdrop-filter: blur(18px);
+        }
+        .glow-purple { box-shadow: 0 0 45px rgba(124,92,255,.18); }
+        .glow-green { box-shadow: 0 0 45px rgba(25,211,154,.12); }
+        .gradient-number {
+            background: linear-gradient(90deg, #fff, #a995ff 55%, #6ff0c1);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+        .mini-label { color: #91a4bd; font-size: .68rem; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; }
+        .input-modern {
+            background: rgba(4,11,20,.55);
+            border: 1px solid rgba(148,163,184,.14);
+            transition: .2s ease;
+        }
+        .input-modern:focus {
+            border-color: rgba(124,92,255,.75);
+            box-shadow: 0 0 0 4px rgba(124,92,255,.10);
+        }
+        .btn-modern { transition: transform .18s ease, box-shadow .18s ease, background .18s ease; }
+        .btn-modern:hover { transform: translateY(-1px); }
+        .table-row:hover { background: rgba(124,92,255,.055); }
+        .badge { border: 1px solid rgba(25,211,154,.18); background: rgba(25,211,154,.07); }
+        @media print {
+            body { background: white !important; color: #111827 !important; }
+            .no-print { display: none !important; }
+            .glass { background: white !important; color: #111827 !important; box-shadow: none !important; border: 1px solid #ddd !important; }
+        }
+    </style>
+</head>
+<body class="text-slate-100 min-h-screen p-4 sm:p-7 lg:p-10 relative overflow-x-hidden">
+
+    <!-- Background Ornaments -->
+    <div class="fixed top-[-12%] left-[-8%] w-[32rem] h-[32rem] bg-violet-600/15 rounded-full blur-3xl pointer-events-none"></div>
+    <div class="fixed bottom-[-12%] right-[-8%] w-[30rem] h-[30rem] bg-emerald-500/10 rounded-full blur-3xl pointer-events-none"></div>
+
+    <div class="max-w-6xl mx-auto relative z-10 space-y-6">
+        <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 px-1">
+            <div>
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-violet-600/25">
+                        <i data-lucide="wallet-cards" class="w-5 h-5 text-white"></i>
+                    </div>
+                    <div>
+                        <div class="text-xl font-extrabold tracking-tight">Zizan Tabungan</div>
+                        <div class="text-xs text-slate-400 mt-0.5">Laporan tabungan & transaksi</div>
+                    </div>
+                </div>
+            </div>
+            <div id="statusSupabase" class="badge rounded-full px-3.5 py-2 text-xs text-emerald-300 flex items-center gap-2 w-fit">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span>Terhubung ke Supabase</span>
+            </div>
+        </header>
+
+        <!-- Header & Laporan Bulanan -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div class="md:col-span-2 glass p-6 rounded-2xl shadow-xl">
+                <span class="text-sm font-semibold tracking-wider text-slate-400 uppercase">Total Seluruh Uang</span>
+                <h1 id="totalSemua" class="text-4xl sm:text-5xl font-extrabold gradient-number mt-2">Rp 0</h1>
+
+                <div class="mt-5 bg-white/[.025] border border-white/[.05] rounded-2xl p-4">
+                    <div class="text-xs text-slate-400">Total Bulan Terpilih</div>
+                    <div id="total" class="text-2xl font-bold text-emerald-400 mt-1">Rp 0</div>
+                </div>
+
+                <div class="mt-3 grid grid-cols-2 gap-3">
+                    <div class="bg-white/[.025] border border-white/[.05] rounded-2xl p-4">
+                        <div class="text-xs text-slate-400">Jumlah Transaksi</div>
+                        <div id="jumlahTransaksi" class="text-xl font-bold mt-1">0</div>
+                    </div>
+                    <div class="bg-white/[.025] border border-white/[.05] rounded-2xl p-4">
+                        <div class="text-xs text-slate-400">Rata-rata</div>
+                        <div id="rataRata" class="text-xl font-bold mt-1">Rp 0</div>
+                    </div>
+                </div>
+                <div class="mt-5 flex items-center gap-2 text-xs text-slate-500">
+                    <i data-lucide="database" class="w-4 h-4"></i> Data tersimpan terpusat di Supabase
+                </div>
+            </div>
+
+            <div class="glass p-6 rounded-2xl shadow-xl flex flex-col justify-center gap-3">
+                <label class="mini-label">Periode Laporan</label>
+                <input id="bulanLaporan" type="month" class="w-full bg-slate-950/35 border border-slate-700 focus:border-indigo-500 rounded-xl px-4 py-2.5 text-sm outline-none">
+                <button onclick="window.print()" class="w-full btn-modern bg-white/5 hover:bg-white/10 border border-white/10 font-medium py-3 px-4 rounded-xl flex items-center justify-center gap-2">
+                    <i data-lucide="printer" class="w-4 h-4"></i> Cetak
+                </button>
+                <button onclick="exportPDF()" class="w-full btn-modern bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-medium py-3 px-4 rounded-xl flex items-center justify-center gap-2">
+                    <i data-lucide="file-down" class="w-4 h-4"></i> Laporan PDF
+                </button>
+            </div>
+        </div>
+
+        <!-- Form Input Card -->
+        <div class="glass p-6 rounded-2xl shadow-xl">
+            <div class="flex items-start justify-between gap-4 mb-5">
+                <div>
+                    <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                <i data-lucide="plus-circle" class="w-5 h-5 text-indigo-400"></i> Tambah Tabungan
+            </h2>
+                    <p class="text-xs text-slate-500 mt-1">Tambahkan pemasukan atau catatan tabungan baru.</p>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                    <label class="block text-xs font-medium text-slate-400 mb-1">Nama Transaksi</label>
+                    <input id="nama" type="text" placeholder="" class="w-full bg-slate-950/35 border border-slate-700 focus:border-indigo-500 rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder-slate-500 outline-none transition">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-400 mb-1">Tanggal</label>
+                    <input id="tanggal" type="date" class="w-full bg-slate-950/35 border border-slate-700 focus:border-indigo-500 rounded-xl px-4 py-2.5 text-sm text-slate-100 outline-none transition">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-400 mb-1">Nominal (Rp)</label>
+                    <input id="nominal" type="number" placeholder="0" class="w-full bg-slate-950/35 border border-slate-700 focus:border-indigo-500 rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder-slate-500 outline-none transition">
+                </div>
+            </div>
+            <div class="mt-4 flex justify-end gap-2">
+                <button id="btnBatal" onclick="batalEdit()" class="hidden bg-slate-700 hover:bg-slate-600 text-slate-300 font-semibold py-2.5 px-4 rounded-xl transition duration-200">
+                    Batal
+                </button>
+                <button id="btnSimpan" onclick="simpan()" class="w-full md:w-auto bg-gradient-to-r from-emerald-400 to-teal-400 hover:from-emerald-300 hover:to-teal-300 text-slate-950 font-semibold py-2.5 px-6 rounded-xl transition duration-200 flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20">
+                    <i data-lucide="save" class="w-4 h-4"></i> Simpan Data
+                </button>
+            </div>
+        </div>
+
+        <!-- Data Table Card -->
+        <div class="glass rounded-2xl shadow-xl overflow-hidden">
+            <div class="p-6 border-b border-white/[.06] flex justify-between items-center">
+                <h2 class="text-lg font-semibold text-slate-200">Detail Transaksi Bulan Terpilih</h2>
+                <button onclick="hapusSemua()" class="text-xs text-rose-400 hover:text-rose-300 transition flex items-center gap-1">
+                    <i data-lucide="trash" class="w-3.5 h-3.5"></i> Hapus Semua Data
+                </button>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-950/35 text-slate-400 text-xs uppercase tracking-wider border-b border-slate-700/50">
+                            <th class="p-4 text-center">No</th>
+                            <th class="p-4">Nama Transaksi</th>
+                            <th class="p-4">Tanggal</th>
+                            <th class="p-4 text-right">Nominal</th>
+                            <th class="p-4 text-center">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="data" class="divide-y divide-slate-700/30 text-sm text-slate-300">
+                        <!-- Dynamic Content via JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // ==============================
+        // KONFIGURASI SUPABASE
+        // Ganti dua nilai ini dengan milik project Supabase Anda.
+        // ==============================
+        const SUPABASE_URL = 'https://htrfiigjqmwynpajmybm.supabase.co';
+        const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imh0cmZpaWdqcW13eW5wYWpteWJtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODcwMDE5OTksImV4cCI6MjEwMjU3Nzk5OX0.Qu7prQKFc2ikTataMOEMFrGBvQgkssBCEMdA16hv_b4';
+
+        const supabaseReady = SUPABASE_URL.startsWith('https://') && SUPABASE_URL.includes('.supabase.co') && SUPABASE_ANON_KEY.length > 50 && !SUPABASE_ANON_KEY.includes('YOUR_SUPABASE');
+
+        const supabaseClient = supabaseReady
+            ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+            : null;
+
+        let daftar = [];
+        let editId = null;
+
+        const rupiah = x => "Rp " + Number(x || 0).toLocaleString('id-ID');
+
+        function bulanSekarang() {
+            const d = new Date();
+            return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+        }
+
+        function buatId() {
+            return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+        }
+
+        function updateStatus(text, ok=false) {
+            const el = document.getElementById('statusSupabase');
+            el.innerHTML = `<i data-lucide="${ok ? 'cloud' : 'alert-circle'}" class="w-4 h-4 ${ok ? 'text-emerald-400' : 'text-amber-400'}"></i> ${text}`;
+            lucide.createIcons();
+        }
+
+        async function muatData() {
+            if (!supabaseReady) {
+                updateStatus('Supabase belum dikonfigurasi. Isi SUPABASE_URL dan SUPABASE_ANON_KEY.', false);
+                daftar = JSON.parse(localStorage.getItem('CATATAN_TABUNGAN_LOCAL') || '[]');
+                tampil();
+                return;
+            }
+
+            updateStatus('Mengambil data dari Supabase...');
+            const { data, error } = await supabaseClient
+                .from('tabungan')
+                .select('id,nama,tanggal,nominal')
+                .order('tanggal', { ascending: false })
+                .order('created_at', { ascending: false });
+
+            if (error) {
+                console.error(error);
+                updateStatus('Gagal mengambil data Supabase: ' + error.message, false);
+                daftar = JSON.parse(localStorage.getItem('CATATAN_TABUNGAN_LOCAL') || '[]');
+            } else {
+                daftar = data || [];
+                localStorage.setItem('CATATAN_TABUNGAN_LOCAL', JSON.stringify(daftar));
+                updateStatus('Terhubung ke Supabase', true);
+            }
+            tampil();
+        }
+
+        function dataBulanTerpilih() {
+            const bulan = document.getElementById('bulanLaporan').value;
+            if (!bulan) return daftar;
+            return daftar.filter(d => String(d.tanggal).slice(0, 7) === bulan);
+        }
+
+        function tampil() {
+            const filtered = dataBulanTerpilih();
+            const totalSemua = daftar.reduce((sum, d) => sum + Number(d.nominal || 0), 0);
+            let total = 0;
+            let html = '';
+
+            filtered.forEach((d, i) => {
+                total += Number(d.nominal);
+                html += `
+                    <tr class="table-row transition border-b border-white/[.04]">
+                        <td class="p-4 text-center text-slate-500 font-medium">${i + 1}</td>
+                        <td class="p-4 font-medium text-slate-200">${escapeHtml(d.nama)}</td>
+                        <td class="p-4 text-slate-400">${d.tanggal}</td>
+                        <td class="p-4 text-right font-semibold text-emerald-400">${rupiah(d.nominal)}</td>
+                        <td class="p-4 text-center space-x-2">
+                            <button onclick="edit('${d.id}')" class="p-1.5 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 rounded-lg" title="Edit">
+                                <i data-lucide="pencil" class="w-4 h-4"></i>
+                            </button>
+                            <button onclick="hapus('${d.id}')" class="p-1.5 bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 rounded-lg" title="Hapus">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </td>
+                    </tr>`;
+            });
+
+            if (!html) {
+                html = `<tr><td colspan="5" class="p-8 text-center text-slate-500">Belum ada transaksi pada bulan ini.</td></tr>`;
+            }
+
+            document.getElementById('data').innerHTML = html;
+            document.getElementById('totalSemua').innerText = rupiah(totalSemua);
+            document.getElementById('total').innerText = rupiah(total);
+            document.getElementById('jumlahTransaksi').innerText = filtered.length;
+            document.getElementById('rataRata').innerText = rupiah(filtered.length ? total / filtered.length : 0);
+            lucide.createIcons();
+        }
+
+        function escapeHtml(value) {
+            return String(value ?? '').replace(/[&<>"']/g, c => ({
+                '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#039;'
+            }[c]));
+        }
+
+        async function simpan() {
+            const nama = document.getElementById('nama').value.trim();
+            const tanggal = document.getElementById('tanggal').value;
+            const nominal = parseFloat(document.getElementById('nominal').value);
+            if (!nama || !tanggal || isNaN(nominal) || nominal <= 0) { alert('Silakan isi Nama Transaksi, Tanggal, dan Nominal yang valid!'); return; }
+            const currentEditId = editId; const now = new Date().toISOString();
+            if (currentEditId) { const i=daftar.findIndex(d=>String(d.id)===String(currentEditId)); if(i!==-1) daftar[i]={...daftar[i],nama,tanggal,nominal}; }
+            else daftar.push({id:buatId(),nama,tanggal,nominal,created_at:now});
+            localStorage.setItem('CATATAN_TABUNGAN_LOCAL', JSON.stringify(daftar));
+            tampil(); batalEdit();
+            if (!supabaseReady) { updateStatus('Tersimpan lokal • Supabase belum dikonfigurasi', false); return; }
+            updateStatus('Tersimpan lokal • mengirim ke Supabase...', true);
+            try {
+                let result;
+                if(currentEditId) result=await supabaseClient.from('tabungan').update({nama,tanggal,nominal}).eq('id',currentEditId);
+                else { const item=daftar[daftar.length-1]; result=await supabaseClient.from('tabungan').insert({id:item.id,nama:item.nama,tanggal:item.tanggal,nominal:item.nominal,created_at:item.created_at}); }
+                if(result.error) throw result.error;
+                updateStatus('✓ Tersimpan lokal + Supabase', true); await muatData();
+            } catch(error) { console.error(error); updateStatus('✓ Tersimpan lokal • Supabase gagal', false); alert('Data sudah tersimpan di perangkat, tetapi belum masuk Supabase.\n\n'+error.message); }
+        }
+
+        function edit(id) {
+            const item = daftar.find(d => String(d.id) === String(id));
+            if (!item) return;
+
+            document.getElementById('nama').value = item.nama;
+            document.getElementById('tanggal').value = item.tanggal;
+            document.getElementById('nominal').value = item.nominal;
+            editId = id;
+
+            document.getElementById('btnSimpan').innerHTML =
+                `<i data-lucide="check" class="w-4 h-4"></i> Perbarui Data`;
+            document.getElementById('btnBatal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function batalEdit() {
+            editId = null;
+            document.getElementById('nama').value = '';
+            document.getElementById('tanggal').value = '';
+            document.getElementById('nominal').value = '';
+            document.getElementById('btnSimpan').innerHTML =
+                `<i data-lucide="save" class="w-4 h-4"></i> Simpan Data`;
+            document.getElementById('btnBatal').classList.add('hidden');
+            lucide.createIcons();
+        }
+
+        async function hapus(id) {
+            if (!confirm('Apakah Anda yakin ingin menghapus catatan ini?')) return;
+            if (!supabaseReady) return alert('Supabase belum dikonfigurasi.');
+
+            const { error } = await supabaseClient.from('tabungan').delete().eq('id', id);
+            if (error) {
+                alert('Gagal menghapus: ' + error.message);
+                return;
+            }
+            await muatData();
+        }
+
+        async function hapusSemua() {
+            if (!confirm('Apakah Anda yakin ingin menghapus SELURUH riwayat tabungan?')) return;
+            if (!supabaseReady) return alert('Supabase belum dikonfigurasi.');
+
+            const { error } = await supabaseClient
+                .from('tabungan')
+                .delete()
+                .not('id', 'is', null);
+
+            if (error) {
+                alert('Gagal menghapus semua data: ' + error.message);
+                return;
+            }
+            await muatData();
+        }
+
+        function exportPDF() {
+            const filtered = dataBulanTerpilih();
+            if (!filtered.length) {
+                alert('Tidak ada data pada bulan yang dipilih!');
+                return;
+            }
+
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            const bulan = document.getElementById('bulanLaporan').value;
+
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(18);
+            doc.text('LAPORAN BULANAN TABUNGAN', 14, 20);
+
+            doc.setFontSize(10);
+            doc.setFont("helvetica", "normal");
+            doc.text(`Periode: ${bulan}`, 14, 28);
+            doc.text(`Total Seluruh Uang: ${document.getElementById('totalSemua').innerText}`, 14, 34);
+            doc.text(`Total Bulan Terpilih: ${document.getElementById('total').innerText}`, 14, 40);
+            doc.text(`Jumlah Transaksi: ${filtered.length}`, 14, 46);
+
+            const body = filtered.map((d, i) => [
+                i + 1, d.nama, d.tanggal, rupiah(d.nominal)
+            ]);
+
+            doc.autoTable({
+                startY: 52,
+                head: [['No', 'Nama Transaksi', 'Tanggal', 'Nominal']],
+                body,
+                theme: 'striped',
+                headStyles: { fillColor: [79, 70, 229] },
+                columnStyles: {
+                    0: { halign: 'center' },
+                    3: { halign: 'right' }
+                }
+            });
+
+            doc.save(`Laporan_Tabungan_${bulan}.pdf`);
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('bulanLaporan').value = bulanSekarang();
+            document.getElementById('bulanLaporan').addEventListener('change', tampil);
+            muatData();
+        });
+    </script>
+</body>
+</html>
